@@ -1,0 +1,4 @@
+# Model L (~18.9M non-embedding params): 6 layers, width 512, 4 heads.
+n_layer: 6
+d_model: 512
+n_head: 4

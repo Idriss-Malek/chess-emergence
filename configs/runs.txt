@@ -1,0 +1,71 @@
+# name          config  init  data  extra overrides (all runs: 15260 steps x 64k tokens = 1B tokens)
+# --- RQ1 main grid: model scale x seed (seed sets both initialization and data order)
+S_s0            S       0     0
+S_s1            S       1     1
+S_s2            S       2     2
+S_s3            S       3     3
+S_s4            S       4     4
+S_s5            S       5     5
+S_s6            S       6     6
+S_s7            S       7     7
+S_s8            S       8     8
+S_s9            S       9     9
+M_s0            M       0     0
+M_s1            M       1     1
+M_s2            M       2     2
+M_s3            M       3     3
+M_s4            M       4     4
+L_s0            L       0     0
+L_s1            L       1     1
+L_s2            L       2     2
+# --- RQ1 seed decomposition: vary initialization at fixed data order, and vice versa
+S_i1_d0         S       1     0
+S_i2_d0         S       2     0
+S_i0_d1         S       0     1
+S_i0_d2         S       0     2
+# --- RQ5 head count at width 256 (2 heads = S_s0, S_s1)
+S_h1_s0         S       0     0     --n_head 1
+S_h1_s1         S       1     1     --n_head 1
+S_h4_s0         S       0     0     --n_head 4
+S_h4_s1         S       1     1     --n_head 4
+S_h8_s0         S       0     0     --n_head 8
+S_h8_s1         S       1     1     --n_head 8
+S_h16_s0        S       0     0     --n_head 16
+S_h16_s1        S       1     1     --n_head 16
+# --- RQ5 depth at width 256 (6 layers = S_s0, S_s1)
+S_d2_s0         S       0     0     --n_layer 2
+S_d2_s1         S       1     1     --n_layer 2
+S_d4_s0         S       0     0     --n_layer 4
+S_d4_s1         S       1     1     --n_layer 4
+S_d8_s0         S       0     0     --n_layer 8
+S_d8_s1         S       1     1     --n_layer 8
+# --- RQ5 oracle attention bias toward piece-history keys (head 0 of every layer)
+S_orc1_s0       S       0     0     --oracle_bias 1.0
+S_orc1_s1       S       1     1     --oracle_bias 1.0
+S_orc1_s2       S       2     2     --oracle_bias 1.0
+S_orc3_s0       S       0     0     --oracle_bias 3.0
+S_orc3_s1       S       1     1     --oracle_bias 3.0
+S_orc3_s2       S       2     2     --oracle_bias 3.0
+# --- RQ2 D / RQ5 rule upsampling: games with an en passant capture or a castling-denied position x10, same tokens
+S_up_s0         S       0     0     --upsample_rule n_ep_capture+n_castle_denied --upsample_factor 10
+S_up_s1         S       1     1     --upsample_rule n_ep_capture+n_castle_denied --upsample_factor 10
+S_up_s2         S       2     2     --upsample_rule n_ep_capture+n_castle_denied --upsample_factor 10
+# --- RQ5 synthetic pre-pretraining: 50M tokens (763 steps) of random legal games, then human games
+S_pre_s0        S       0     0     --pre_data data/synthetic/train --pre_steps 763
+S_pre_s1        S       1     1     --pre_data data/synthetic/train --pre_steps 763
+S_pre_s2        S       2     2     --pre_data data/synthetic/train --pre_steps 763
+# --- RQ3 checkpoint-spacing control: S_s0 rerun with checkpoints every 2 steps to 400 and every 10 to 1500
+S_dense_s0      S       0     0     --ckpt_dense 2x400+10x1500 --stop_at 1500
+# --- Training settings: learning rate, weight decay, batch size (same tokens; warmup scaled to the same tokens), player strength
+S_lr3e-4_s0     S       0     0     --lr 0.0003
+S_lr3e-4_s1     S       1     1     --lr 0.0003
+S_lr3e-3_s0     S       0     0     --lr 0.003
+S_lr3e-3_s1     S       1     1     --lr 0.003
+S_wd0_s0        S       0     0     --weight_decay 0.0
+S_wd0_s1        S       1     1     --weight_decay 0.0
+S_b16_s0        S       0     0     --batch_rows 16 --steps 61040 --warmup 800
+S_b256_s0       S       0     0     --batch_rows 256 --steps 3815 --warmup 50
+S_elolo_s0      S       0     0     --elo_max 1500
+S_elolo_s1      S       1     1     --elo_max 1500
+S_elohi_s0      S       0     0     --elo_min 2000
+S_elohi_s1      S       1     1     --elo_min 2000

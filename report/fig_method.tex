@@ -1,0 +1,83 @@
+% Method overview (Figure 1): a castling-denied history pair, its tokens, and its emergence curves.
+% Curve data and emergence steps come from report/make_tables.py (tables/castle_denied_*).
+\input{tables/castle_denied_steps.tex}
+\font\chessglyph="[DejaVuSans.ttf]" at 10pt
+\def\codeK{265A}\def\codeQ{265B}\def\codeR{265C}\def\codeB{265D}\def\codeN{265E}\def\codeP{265F}
+\def\ocodeK{2654}\def\ocodeQ{2655}\def\ocodeR{2656}\def\ocodeB{2657}\def\ocodeN{2658}\def\ocodeP{2659}
+\def\sq{0.4}
+% white piece: filled white glyph under the outline glyph; black piece: filled glyph
+\newcommand{\pcW}[3]{\node[inner sep=0pt] at ({(#1+0.5)*\sq},{(#2+0.47)*\sq})
+  {\chessglyph\textcolor{white}{\char"\csname code#3\endcsname}\llap{\char"\csname ocode#3\endcsname}};}
+\newcommand{\pcB}[3]{\node[inner sep=0pt] at ({(#1+0.5)*\sq},{(#2+0.47)*\sq})
+  {\chessglyph\textcolor{black!85}{\char"\csname code#3\endcsname}};}
+\definecolor{lightsq}{HTML}{EFE6D2}\definecolor{darksq}{HTML}{BFA37A}
+\definecolor{tokpiece}{HTML}{F6D7A7}\definecolor{tokfrom}{HTML}{CFE0F1}
+\definecolor{tokto}{HTML}{CDE9D6}\definecolor{tokflag}{HTML}{E4E4E4}
+\definecolor{attn}{HTML}{D55E00}\definecolor{okgreen}{HTML}{1B7F3B}\definecolor{badred}{HTML}{B3261E}
+\definecolor{curve}{HTML}{0072B2}
+\tikzset{tok/.style={draw=black!35, rounded corners=1pt, minimum width=0.32cm, minimum height=0.40cm,
+  inner sep=0pt, font=\scriptsize}}
+\begin{tikzpicture}[>={Stealth[length=4pt]}, font=\footnotesize]
+% ---------------- (a) the board ----------------
+\foreach \f in {0,...,7} \foreach \r in {0,...,7} {
+  \pgfmathtruncatemacro{\odd}{mod(\f+\r,2)}
+  \ifnum\odd=0 \fill[darksq] (\f*\sq,\r*\sq) rectangle ++(\sq,\sq);
+  \else \fill[lightsq] (\f*\sq,\r*\sq) rectangle ++(\sq,\sq); \fi}
+\draw[black!45] (0,0) rectangle (8*\sq,8*\sq);
+\foreach \f/\l in {0/a,1/b,2/c,3/d,4/e,5/f,6/g,7/h}
+  \node[font=\tiny, text=black!60] at ({(\f+0.5)*\sq},-0.13) {\l};
+\foreach \r in {1,...,8} \node[font=\tiny, text=black!60] at (-0.13,{(\r-0.5)*\sq}) {\r};
+\foreach \f/\p in {0/R,1/N,2/B,3/Q,4/K,7/R} {\pcW{\f}{0}{\p}}
+\foreach \f in {0,1,2,3,5,6,7} {\pcW{\f}{1}{P}}
+\pcW{4}{3}{P}\pcW{2}{3}{B}\pcW{5}{2}{N}
+\foreach \f/\p in {0/R,2/B,3/Q,4/K,6/N,7/R} {\pcB{\f}{7}{\p}}
+\foreach \f in {0,1,2,3,5,6,7} {\pcB{\f}{6}{P}}
+\pcB{4}{4}{P}\pcB{2}{5}{N}\pcB{2}{4}{B}
+% castling: king e1 -> g1
+\draw[->, line width=1.6pt, attn, opacity=0.85] ({4.88*\sq},{0.5*\sq}) -- ({6.55*\sq},{0.5*\sq});
+\node[anchor=west] at (-0.3,3.62) {\textbf{(a)}\enspace White to move: castle?};
+% ---------------- (b) histories and tokens ----------------
+\begin{scope}[xshift=4.15cm]
+\node[anchor=west] at (0.05,3.62) {\textbf{(b)}\enspace Two histories reach this board};
+\node[anchor=west] at (0,3.12) {A:\enspace 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5};
+\node[anchor=west] at (0,2.70) {B:\enspace A + 4.Kf1 Nf6 5.Ke1 Ng8};
+\node[anchor=east, text=okgreen] at (7.45,3.12) {O-O legal \ding{51}};
+\node[anchor=east, text=badred] at (7.45,2.70) {O-O illegal \ding{55}};
+\node at (0.12,0.72) {\dots};
+\foreach \m/\pc/\fr/\dst/\san in {0/K/e1/f1/4.Kf1, 1/N/g8/f6/Nf6, 2/K/f1/e1/5.Ke1, 3/N/f6/g8/Ng8} {
+  \node[tok, fill=tokpiece] (p\m) at ({0.45+\m*1.5},0.72) {\pc};
+  \node[tok, fill=tokfrom]  (f\m) at ({0.45+\m*1.5+0.345},0.72) {\fr};
+  \node[tok, fill=tokto]    (t\m) at ({0.45+\m*1.5+0.69},0.72) {\dst};
+  \node[tok, fill=tokflag]  (g\m) at ({0.45+\m*1.5+1.035},0.72) {$\cdot$};
+  \node[font=\scriptsize, text=black!65] at ({0.45+\m*1.5+0.52},0.32) {\san};}
+\node[tok, fill=tokpiece] (p4) at (6.45,0.72) {K};
+\node[tok, fill=tokfrom]  (f4) at (6.795,0.72) {e1};
+\node[tok, draw=attn, dashed, thick, fill=white] (q4) at (7.14,0.72) {?};
+\node[font=\scriptsize, text=black!65] at (6.795,0.32) {6.K\dots};
+% piece-history attention from the king token to earlier king destinations
+\draw[->, attn, line width=1.2pt] (p4.north) to[out=125, in=55] (t2.north);
+\draw[->, attn, line width=0.6pt] (p4.north) to[out=135, in=45, looseness=0.9] (t0.north);
+\node[text=attn, font=\scriptsize] at (3.55,2.22) {piece-history head};
+% legend and the question
+\node[anchor=west, font=\scriptsize] at (-0.1,-0.12) {\setlength{\fboxsep}{0pt}%
+  \fcolorbox{black!35}{tokpiece}{\rule{5pt}{0pt}\rule{0pt}{5pt}}~piece\quad
+  \fcolorbox{black!35}{tokfrom}{\rule{5pt}{0pt}\rule{0pt}{5pt}}~from\quad
+  \fcolorbox{black!35}{tokto}{\rule{5pt}{0pt}\rule{0pt}{5pt}}~to\quad
+  \fcolorbox{black!35}{tokflag}{\rule{5pt}{0pt}\rule{0pt}{5pt}}~flag};
+\node[anchor=east, font=\scriptsize] at (7.45,-0.12) {\textcolor{attn}{?}\,= to-square; after B, g1 is wrong};
+\end{scope}
+% ---------------- (c) accuracy during training ----------------
+\node[anchor=west] at (11.95,3.62) {\textbf{(c)}\enspace Accuracy during training};
+\begin{axis}[at={(12.75cm,0.28cm)}, anchor=south west, scale only axis, width=4.55cm, height=2.85cm,
+  xmode=log, xmin=1, xmax=15260, ymin=-0.03, ymax=1.05, ytick={0,0.5,1},
+  xtick={1,10,100,1000,10000}, axis lines=left, tick style={black!50}, axis line style={black!50},
+  tick label style={font=\scriptsize}, label style={font=\scriptsize},
+  xlabel={training step}, ylabel={accuracy}, xlabel shift=-4pt, ylabel shift=-5pt]
+\addplot[curve, line width=0.8pt] table[x=x, y=acc] {tables/castle_denied_S.dat};
+\draw[black!45, dashed] (axis cs:1,0.5) -- (axis cs:15260,0.5);
+\node[anchor=south west, font=\scriptsize, text=black!60, inner sep=1pt] at (axis cs:1.2,0.5) {halfway};
+\draw[black!60, densely dotted] (axis cs:\CdStep,0.5) -- (axis cs:\CdStep,-0.03);
+\fill[attn, draw=white, line width=0.5pt] (axis cs:\CdStep,0.5) circle (2pt);
+\node[anchor=west, font=\scriptsize, inner sep=1pt] at (axis cs:420,0.3) {emergence step};
+\end{axis}
+\end{tikzpicture}

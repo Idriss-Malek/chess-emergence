@@ -1,0 +1,4 @@
+# Model S (~4.7M non-embedding params): 6 layers, width 256, 2 heads.
+n_layer: 6
+d_model: 256
+n_head: 2

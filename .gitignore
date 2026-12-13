@@ -1,0 +1,11 @@
+data/
+runs/**/ckpt/
+runs/**/last.pt
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+runs/**/eval/
+runs/**/eval960/
+report/*.log
+notebook_runs/
+checkpoints/

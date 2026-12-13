@@ -1,0 +1,695 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.75in,columnsep=0.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage[authoryear,round]{natbib}
+\usepackage{microtype}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{pifont}
+\usepackage{tikz}\usetikzlibrary{arrows.meta}
+\usepackage{pgfplots}\pgfplotsset{compat=1.18}
+\usepackage[colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\graphicspath{{../results/figures/}}
+\setlist{nosep,leftmargin=*}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+% tighter space around section headings (article default: 3.5ex before, 2.3ex after)
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-2.2ex \@plus -1ex \@minus -.2ex}%
+  {1.2ex \@plus .2ex}{\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-2ex \@plus -1ex \@minus -.2ex}%
+  {0.9ex \@plus .2ex}{\normalfont\large\bfseries}}
+\makeatother
+\setlength{\abovecaptionskip}{3pt}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}
+\renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+% \input is not expandable inside tabular; the primitive is (rows from report/make_tables.py)
+\newcommand{\tabinput}[1]{\csname @@input\endcsname #1 }
+\newcommand{\x}{$\times$}
+\newcommand{\figref}[1]{Fig.~\ref{#1}}
+\newcommand{\tabref}[1]{Table~\ref{#1}}
+
+\title{\vspace{-1.2em}When Do Small Transformers Learn the Rules of Chess?\\
+\large Random, Abrupt and Ordered Emergence of Chess Skills}
+\author{Idriss Malek (im2868)\\[2pt]
+\normalsize Deep Learning, Fall 2026, Project 3\\
+\normalsize Code and results: \url{https://github.com/Idriss-Malek/chess-emergence}}
+\date{\vspace{-2.5em}}
+
+\begin{document}
+% Title block and Figure 1 span both columns at the top of page 1
+\makeatletter
+\twocolumn[{%
+\@maketitle
+\vspace{0.8em}
+{\centering
+\input{fig_method.tex}\par
+\captionsetup{type=figure}
+\caption{Castling denial, one of our 14 skills. (a, b) Two histories reach the same board, but
+castling is legal only after A. (c) Accuracy on this skill during training.}
+\label{fig:method}\par}
+\vspace{0.4em}}]
+\thispagestyle{plain}
+\makeatother
+
+\begin{abstract}
+Language models sometimes learn a new ability suddenly during training, at a step that can differ
+between runs. We study this in chess, where a program can check every rule exactly. We train
+transformers with 5 to 19 million parameters (excluding embeddings) on 1 billion tokens of human games
+and test 115 checkpoints per run on 14 rules, from writing a well-formed move to knowing when castling
+is still allowed. All 14 skills are learned in all 61 runs. Across 10 seeds, most skills appear within
+a factor of 1.25 of the same step, but skills that depend on earlier moves vary by up to a factor of
+8. The order of learning is almost fixed and follows how often each rule comes up in games, not how
+far back in the game the model has to look to apply it. Showing the two rarest history rules ten
+times as often halves the steps needed to learn them. Piece location is learned when one attention
+head starts to look up where pieces of the requested type last moved: resetting the top eight heads to
+their earlier attention removes 67\% of the skill, and biasing one head per layer toward this pattern
+halves the time needed to learn it. The sudden jumps in the check, mate and promotion flags come
+mostly from scoring only the model's top prediction.
+\end{abstract}
+
+\section{Introduction}
+Large language models sometimes gain a capability suddenly as they grow or train longer
+\citep{wei2022emergent}, although part of this suddenness may come from metrics that give credit only
+for fully correct answers \citep{schaeffer2023mirage}. \citet{baherwani2026emergent} propose that a
+capability appears when the model learns a sparse attention pattern that fits the task, and that the
+step at which this happens is partly random across seeds. Their evidence comes from Pythia
+checkpoints, where the data are realistic but the capabilities are hard to check, and from synthetic
+tasks, where the reverse holds.
+
+Chess combines the advantages of both. Human games are real, noisy data, yet a program can check every
+rule exactly, and we can count how many moves back the information that a rule depends on was played.
+Two move orders can also reach the same board with different rules in force: a king that steps out
+and back loses the right to castle (\figref{fig:method}). This lets us test whether the model uses the game's history while
+the board stays identical. We ask when small transformers trained on human games learn each rule, how
+much that timing varies, and what changes inside the model when it happens:
+\begin{enumerate}[label=\textbf{RQ\arabic*}]
+\item (reproduction) Are chess skills learned abruptly, at steps that vary across seeds, and does model size change this?
+\item Are the skills always learned in the same order, and does the order follow how many plies (moves by one player) back the deciding information lies (\emph{lookback}) or how often the rule matters (\emph{frequency})?
+\item Is a jump in accuracy still sudden when we measure the model's probabilities instead?
+\item Which attention patterns form when a skill emerges, does the model need them, and can linear probes read the board from the model before the skill appears?
+\item Can a skill emerge earlier with more or fewer heads or layers, an attention bias toward the right pattern, more examples of rare rules, or a first phase of training on random games?
+\end{enumerate}
+Based on \citet{baherwani2026emergent}, we expected that skills emerge abruptly at steps that vary by a
+factor of 2 or more across seeds (H1); that skills with longer lookback emerge later, whereas the
+quantization model \citep{michaud2023quantization} predicts that more frequent skills emerge earlier
+(H2); that accuracy and probabilities bend at the same step (H3); that probes detect the board before
+the skill appears (H4); and that an attention bias toward the right pattern removes the plateau (H5).
+
+\paragraph{Summary of findings.}
+\begin{itemize}
+\item Only skills that depend on earlier moves vary much between seeds. Ten of the 14 skills emerge within a factor of 1.25 across the 10 seeds, while castling denial varies by a factor of 8.3 and en passant by 3.9, through both the initial weights and the order of the games. Larger models learn every skill in fewer steps.
+\item How often a rule applies sets the order. The order is nearly the same across seeds and sizes ($W\ge0.97$) and follows frequency ($\rho=-0.65$, $p=0.012$). Lookback predicts it only within piece location ($\rho=-0.10$ across skills). Showing the two rarest history rules ten times as often halves their emergence step.
+\item Piece location appears together with an attention head that looks up where the requested piece type last moved; the head forms abruptly when the skill emerges, in every seed. The model needs this head, but the head alone is not enough: resetting it removes 40\% of the skill, copying it into an earlier checkpoint recovers nothing, and biasing attention toward its pattern halves the emergence step.
+\item The jump in piece location appears under every metric, but the jumps in the flag skills appear only when we score the model's top prediction.
+\item The models partly rely on the standard starting position to track the board: in Chess960 games (shuffled starting positions), they locate pieces that have moved with 0.92 accuracy, against 1.00 in standard games.
+\end{itemize}
+\noindent \tabref{tab:baherwani} compares these findings with ten claims of
+\citet{baherwani2026emergent}: we agree with two, disagree with four and partly agree with the rest.
+
+\section{Related work}
+\textbf{Emergence and phase changes.} \citet{wei2022emergent} documented abilities that appear
+abruptly as models grow; \citet{schaeffer2023mirage} argued that many become smooth under continuous
+metrics. Within one run, induction heads form in a phase change visible in the loss
+\citep{olsson2022induction}, and masked language models acquire syntactic attention structure
+abruptly, just before the loss drops \citep{chen2024sudden}. \citet{baherwani2026emergent} link
+emergence to learning sparse attention patterns, show that the emergence step varies across Pythia
+seeds, and shorten the plateau on synthetic tasks with an attention bias toward the correct pattern.
+RQ1, RQ4 and RQ5 test these claims in chess.
+
+\textbf{Hidden progress and skill order.} A model can progress steadily inside while its outputs
+change suddenly \citep{barak2022hidden,power2022grokking,nanda2023progress}, which motivates our
+probes. The quantization model \citep{michaud2023quantization} predicts that discrete skills are
+learned in order of how often they are useful, the alternative to lookback that RQ2 tests.
+
+\textbf{Board-game sequence models.} Transformers trained on Othello moves build a representation of
+the board \citep{li2023emergent} that a linear probe can read \citep{nanda2023linear}. In chess,
+\citet{toshniwal2022chess} used move prediction to test whether models track the board,
+\citet{karvonen2024emergent} decoded the board and player skill with linear probes, and
+\citet{mcgrath2022acquisition} traced when human chess concepts appear during AlphaZero training.
+\citet{shen2026understanding} use chess to study pretraining and RL; we take their month of data,
+four-token move encoding and model sizes. Unlike these works, we follow many skills through training,
+with dense checkpoints and many seeds.
+
+\section{Methodology}\label{sec:method}
+\textbf{Data and evaluation protocol.} We use rated blitz and rapid games played on Lichess in January
+2022, and keep games where both players are rated
+800 to 3000, that last at least 10 plies and that were not abandoned. To even out the rating mix, no
+200-point band of average rating may hold more than 12\% of the games. Of 18.4M games read, we keep
+3.72M and split them by a hash of the game id into training (3.64M games, 998M tokens), validation
+(11k) and test (22k) sets. The validation games give the validation loss; every skill item, probe
+position and patching example comes from the test games.
+
+\textbf{Tokenization.} Each ply is four tokens: the piece type, the square it moves from, the square
+it moves to, and a flag that combines the type of move (normal, castling, en passant, or one of four
+promotions) with whether the move gives check or mate. With a padding and a start token, the
+vocabulary has 93 tokens. The context holds 1024 tokens (255 plies), and longer games are cut. Each
+token tests a different ability: to predict the piece, the model must know which pieces can move; the
+from-square, where that piece stands; the to-square, how the piece moves and what blocks it; and the
+flag, what the move does.
+
+\begin{table}[t]
+\centering\small
+\caption{Models. All use 6 layers; parameters exclude embeddings.}
+\label{tab:models}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Width & Heads & Parameters & Seeds \\
+\midrule
+S & 256 & 2 & 4.75M & 10 \\
+M & 384 & 4 & 10.6M & 5 \\
+L & 512 & 4 & 18.8M & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Models and training.} The models are decoders in the style of Qwen3 \citep{qwen3} (RMSNorm,
+rotary embeddings, QK-norm, SwiGLU, tied embeddings) in three sizes (\tabref{tab:models}). Each step
+uses 64 rows of 1024 tokens, with several games packed into each row; a game cannot attend to the
+other games in its row. Every run trains for 15,260 steps (1.0B tokens, about one pass over the data)
+with AdamW ($\beta=(0.9,0.95)$, weight decay 0.1), a peak learning rate of $10^{-3}$ after 200 warmup
+steps, cosine decay to 10\% of the peak, gradient clipping at 1.0 and bf16. The initial weights and the
+order of the games have separate seeds. We save 115 checkpoints per run: every 8 steps up to step 200,
+then every 25, 100, 250 and finally 500 steps.
+
+\begin{table*}[t]
+\centering\small
+\caption{The 14 skills, built from 20,000 test games, with correct answers computed by python-chess.
+The flag skills have as many positive as negative items, so a model that outputs any flag token
+scores 0.5. Castling and en passant items come in pairs: the same board, reached by two different
+histories.}
+\label{tab:skills}
+\begin{tabular}{@{}l l p{9.3cm} r@{}}
+\toprule
+Skill & Slot & Correct when & Items \\
+\midrule
+Syntax & all & the predicted token has the right type for its slot & 1,577 \\
+Piece choice & piece & the side to move has a legal move with that piece type & 3,000 \\
+Piece location & from & the square holds the given piece type of the side to move & 4,000 \\
+Short / sliding destination & to & the destination is legal for a knight, king or pawn / a bishop, rook or queen & 4,000 \\
+Check flag, mate flag, promotion & flag & the flag has the right check, mate or promotion status & 1,500 each \\
+Evading check & greedy & the generated four-token move is legal while in check & -- \\
+Respecting pins & to & the destination of a pinned piece stays on the pin line & 1,527 \\
+Castling allowed / denied & to & castles when the rights exist; does not castle after the king stepped out and back & 1,500 pairs \\
+En passant & to & captures en passant right after the two-square pawn move; does not four plies later & 1,500 pairs \\
+Full legal move & greedy & the greedily generated four-token move is legal (positions not in check) & 5,000 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Skill suite.} \tabref{tab:skills} lists the 14 skills. Most items are positions inside real
+test games: we feed the true game up to that point (teacher forcing), so one forward pass gives the
+model's prediction for all four tokens of a move. For greedy items, the model writes a whole move by
+itself, and the move must be legal. History pairs (\figref{fig:method}b) change the rules on the same board: a king move out
+and back, inserted just before a player castles, leaves the board unchanged but forbids castling, and
+four moves out and back after a pawn's two-square advance leave the board unchanged but end the right
+to capture en passant. Padded items insert up to 20 plies of knight or bishop moves out and back,
+which moves the deciding information further back on the same board. The lookback of a
+piece-location item is the number of plies since that piece last moved.
+
+\textbf{Emergence metrics.} An item is correct when the model's most likely token, its \emph{argmax},
+is a correct answer. A skill's \emph{emergence step} is the first step at which its accuracy is halfway
+from its starting value $y_0$ to its final value $y_F$, interpolated in $\log(\text{step}+1)$ (\figref{fig:method}c). $y_0$ is
+the accuracy at step 0 (at least 0.5 for the balanced skills) and $y_F$ the mean of the last three
+checkpoints; a skill that gains less than 0.05 has not emerged. The \emph{width} of a rise is the time
+that a logistic fit in $\log_{10}$ step takes to go from 10\% to 90\% of the rise, in decades (a decade
+is a tenfold increase in steps). Across seeds we report the median emergence step, the \emph{spread}
+(largest step divided by smallest), the coefficient of variation (CV), and Kendall's $W$ for how well
+the seeds agree on the order of the skills ($W=1$: same order). \emph{Regression} is the largest drop
+of accuracy below its earlier peak after emergence. Thresholds of 25\% and 75\% give nearly the same
+order (Kendall's $\tau=0.93$ and $0.87$) and spreads.
+
+\textbf{Attention patterns.} For every head and checkpoint, we average over 200 test games the
+attention to the previous token, to earlier tokens of the same move, to the previous ply, to the start
+token, and to the latest earlier token that names the same square (\emph{square history}). At piece
+tokens we also measure \emph{piece history}: attention to the to-squares of earlier moves by the same
+player with the same piece type. These tokens record where those pieces went, which the model needs
+to predict the next token, the from-square.
+
+\textbf{Head patching.} Following \citet{baherwani2026emergent}, we take the last checkpoint at most
+20\% of the way from $y_0$ to $y_F$ and the first at least 80\% of the way, and run one of them with
+the attention of some heads taken from the other, on the skill's items from 300 test games.
+\emph{Forward patching} copies the later attention into the earlier model and measures the share of
+the gap in $p(\text{correct})$ that closes: are the heads enough? \emph{Reverse patching} copies the
+earlier attention into the later model and measures the share of the gain that is lost: does the
+model need the heads? We rank heads by their effect alone, then patch the top $k$ together.
+
+\textbf{Linear probes and oracle bias.} For each layer and checkpoint, logistic regressions on the
+residual stream just before each move predict the content of each square (13 classes), the castling
+rights and whether an en passant capture is possible (6,152 training and 1,193 test positions). The
+oracle-bias runs add a constant $b$ (1 or 3) to the attention scores of head 0 in every layer, from
+each piece token to its piece-history tokens, in training and evaluation.
+
+\begin{table}[t]
+\centering\small
+\caption{The 61 runs. Each variant changes one setting of model S and reuses the seeds of the S
+baselines.}
+\label{tab:runs}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Group & Runs & RQ \\
+\midrule
+S, M, L baselines & 10+5+3 & 1 to 4 \\
+Seed decomposition (init 1, 2 / data 1, 2) & 4 & 1 \\
+Rare rules shown 10\x{} as often & 3 & 2 \\
+Dense checkpoints (every 2 steps to 400) & 1 & 3 \\
+Oracle bias $b=1, 3$ & 3+3 & 4, 5 \\
+Heads 1, 4, 8, 16 (width 256) & 4$\times$2 & 5 \\
+Depth 2, 4, 8 layers & 3$\times$2 & 5 \\
+Random legal games first & 3 & 5 \\
+Learning rate, weight decay, batch size, rating & 12 & 5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Experiments and fair comparison.} \tabref{tab:runs} lists the runs. We divide each variant's
+emergence step by that of the baseline S run with the same seeds, so a ratio below 1 means the
+variant learns the skill sooner. All variants see the same number of tokens. Upsampling shows the 7\%
+of games with an en passant capture or a castling-denial position (king and rook on their starting
+squares, nothing between them, but no right to castle) 10 times per epoch. The pre-pretrained runs
+spend their first 50M tokens (763 steps) on games of uniformly random legal moves, and the batch-size
+runs change the number of steps. Changing the number of heads keeps the parameter count; changing the
+depth does not. Every table and figure, including the seed decomposition and all patching curves, is
+in \texttt{results/} of the repository.
+
+\section{Results}
+% Full-width floats are defined here so that each lands on the page after;
+% LaTeX places two per page top, in this order.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.74\textwidth]{fig2_skill_curves_S.png}
+\caption{Accuracy of the 14 skills over training for the 10 seeds of model S (log step axis). Most
+skills emerge at the same step in every seed; castling denial and en passant do not.}
+\label{fig:curves}
+\end{figure*}
+
+\begin{table*}[t]
+\centering\small
+\caption{Emergence step of each skill, sorted by the median over the 10 seeds of S. Spread: largest
+step divided by smallest. Width: decades of steps from 10\% to 90\% of the rise. Final: accuracy at
+the end of training.}
+\label{tab:emergence}
+\begin{tabular}{@{}lrrrrrr|rr@{}}
+\toprule
+& \multicolumn{6}{c|}{S} & M & L \\
+Skill & median & range & spread & CV & width & final & median & median \\
+\midrule
+\tabinput{tables/emergence.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{fig4_freq_lookback.png}
+\caption{RQ2. Median emergence step of each skill in S against how often its situation arises and how
+far back its deciding information lies. Bars span the smallest to the largest step over seeds.
+Frequency predicts the emergence step; lookback does not.}
+\label{fig:order}
+\end{figure*}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.84\columnwidth]{fig5_lookback_S.png}
+\caption{RQ2. Accuracy of piece location in model S, split by how many plies ago the piece last
+moved. Pieces that moved longer ago are located later in training. The runs with rare rules
+upsampled (not shown) follow the same order.}
+\label{fig:lookback}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{fig6_metric_artifact.png}
+\caption{RQ3. Four measures for run S\_s0, each rescaled to [0, 1]: accuracy, total probability on
+the correct answers, probability of the true token, and the from-square loss (inverted). Dots show
+accuracy in the rerun with a checkpoint every 2 steps. For castling denial, the true token is the
+castling square, which is illegal, so its probability first rises and then falls.}
+\label{fig:metric}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{fig7_heads.png}
+\caption{RQ4. For each attention pattern, the attention that the highest-scoring head gives to it over
+training (S, 10 seeds). The piece-history head forms abruptly when piece location emerges (orange
+dots).}
+\label{fig:heads}
+\end{figure*}
+
+\begin{table*}[t]
+\centering\small
+\caption{Emergence step of each variant divided by that of the baseline run with the same seeds;
+below 1 means earlier. Medians over 3 seeds for the oracle bias, upsampling and pre-pretraining, and
+over 2 seeds for heads and depth. The baseline S has 2 heads and 6 layers. For pre-pretraining we
+count all steps, including those on random games.}
+\label{tab:interv}
+\begin{tabular}{@{}lrr|rrrr|rrr|rr@{}}
+\toprule
+& \multicolumn{2}{c|}{Oracle bias} & \multicolumn{4}{c|}{Heads} & \multicolumn{3}{c|}{Depth} & & Pre- \\
+Skill & $b=1$ & $b=3$ & 1 & 4 & 8 & 16 & 2 & 4 & 8 & Upsample & pretrain \\
+\midrule
+\tabinput{tables/interventions.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{RQ1: abruptness, randomness and scale}
+All 14 skills emerge in all 61 runs (\figref{fig:curves}, \tabref{tab:emergence}). Model S first
+learns the format of a move (piece choice at step 14, syntax at 18) and then where pieces can go and
+where they stand (destinations around step 50, piece location at 83, full legal moves at 93). Only
+later does it learn what a move does to the king and the history rules (castling denial at 239, check
+flag at 248, mate flag at 574). Promotion and piece choice go from chance to near-perfect within 0.05
+to 0.07 decades, before the step count has grown by 20\%; most other skills take 0.6 to 1.4 decades.
+
+Few skills vary much in timing across seeds. For 10 of the 14 skills, the 10 seeds of S emerge within
+a factor of 1.25 of each other (CV at most 0.08). The exceptions are castling denial (spread 8.3, CV
+0.74), en passant (3.9) and the check and mate flags (2.0), whose answers depend on earlier moves or on
+what the move does to the king. Across three runs that differ only in the order of the games,
+castling denial spreads by a factor of 3.1, and across three that differ only in the initial weights,
+by 1.9. For en passant the factors are 1.9 and 2.4, so both sources of randomness matter;
+\citet{baherwani2026emergent} did not separate them. Larger models learn every skill in fewer steps
+(piece location: step 83 in S, 70 in M, 60 in L). H1 is thus only partly supported.
+
+\subsection{RQ2: order of acquisition}
+The skills are learned in nearly the same order in every run (Kendall's $W$ across seeds: 0.973 for
+S, 0.980 for M, 0.982 for L). \figref{fig:order} places each skill by its frequency, the share of plies
+where its situation arises, and by its median lookback. Frequent skills emerge earlier (Spearman
+$\rho=-0.65$, $p=0.012$, 14 skills); lookback shows no clear relation ($\rho=-0.10$, $p=0.76$, the 11
+skills where it is defined). Castling allowed depends on the whole game yet emerges at step 30, while
+the mate flag needs no history and emerges last.
+
+Within piece location, however, lookback does matter (\figref{fig:lookback}). Items reach the halfway
+point at step 85 when the piece moved 1 or 2 plies ago, 96 for 3 to 8 plies, 104 for 9 to 32 and 111
+for 33 or more. Pieces that never moved are located earliest (69), probably because they stand on
+their starting squares. To test whether rarity delays a skill, we show games with an en passant
+capture or a castling-denial position ten times as often; they then make up about 40\% of the
+training games. En passant emerges at 0.48\x{} and castling denial at 0.44\x{} the baseline step,
+while the other skills stay between 0.85\x{} and 1.05\x{} (\tabref{tab:interv}). At equal tokens,
+rarity is thus one reason why these two skills emerge late. H2 holds only within piece location.
+
+\subsection{RQ3: accuracy against continuous metrics}
+For piece location, accuracy, the probability on the correct answers and the probability of the true
+token have similar widths (0.61, 0.54 and 0.57 decades) and bend at nearly the same step
+(\figref{fig:metric}). The validation loss on from-squares stays flat and then drops sharply at that
+step, as \citet{baherwani2026emergent} report on synthetic tasks, so this jump is real. For the flag
+skills and piece choice, most of the sharpness comes from scoring only the argmax. Promotion accuracy
+rises within 0.05 decades, while its two probability metrics take 0.68 and 1.62 decades; piece choice
+takes 0.07 decades in accuracy but 3.1 in the probability of the true token. For the check flag, this
+probability passes its halfway point at step 70, long before accuracy does at step 248: it rises
+slowly, and the argmax switches once it passes 0.5. A rerun of S\_s0 with a checkpoint every 2 steps
+up to step 400 follows the same curves, including the swings of castling denial, so the jumps do not
+come from checkpoint spacing. H3 holds for piece location; for the flags, the sudden bend comes from
+the threshold \citep{schaeffer2023mirage}.
+
+\subsection{RQ4: what changes inside the model}
+\textbf{Attention.} \figref{fig:heads} follows, for each pattern, the head that scores highest on it in
+each seed of S. The piece-history score jumps from about 0.05 to 0.8 within a few checkpoints, at the
+step where piece location emerges, in every seed, and later falls to about 0.4 while the
+square-history and same-move patterns grow. After emergence, the head attends almost only to the
+square where a piece of the requested type last arrived (\figref{fig:attn}); before, its attention is
+spread out.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.95\columnwidth]{fig7_attention_S_s0_col.png}
+\caption{RQ4. Attention of the piece-history head (S\_s0, layer 3, head 0) from the piece tokens of
+12 moves to earlier tokens. Circles mark earlier moves that brought a piece of the requested type to
+its square. After emergence, the head attends to the most recent of these moves.}
+\label{fig:attn}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.66\textwidth]{fig8_probes.png}
+\caption{RQ4. Accuracy of linear probes in each layer (blue, darker for deeper layers) and accuracy
+of the matching skill (orange), run S\_s0.}
+\label{fig:probes}
+\end{figure*}
+
+\begin{table}[tb]
+\centering\small
+\caption{Head patching, median over the 18 runs of S, M and L. Forward: share of the gap in
+$p(\text{correct})$ closed by copying the later attention of the top $k$ heads into the earlier
+model. Reverse: share of the gain lost by copying the earlier attention into the later model.
+$^*$M and L only, since S has 12 heads.}
+\label{tab:patch}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& Forward & \multicolumn{3}{c}{Reverse} \\
+Skill & $k=8$ & $k=1$ & $k=8$ & $k=16^*$ \\
+\midrule
+\tabinput{tables/patching.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Causal role.} Patching (\tabref{tab:patch}) shows that the model needs the heads but that they
+are not enough. When we copy the later attention of the top eight heads into the earlier model,
+almost none of the gap closes, except 22\% for the check flag. When we instead copy the earlier
+attention into the later model, most of the gain is lost: 40\% of piece location with the top head
+and 67\% with the top eight, and almost all of the check flag with eight heads. A skill therefore
+needs both the attention pattern and later layers that use what the pattern retrieves. This contradicts \citet{baherwani2026emergent}, who recover the
+skill in Pythia by patching the attention of the causal heads alone. Their two checkpoints are
+adjacent, whereas ours lie 20\% and 80\% of the way through the rise, so more of our network changes
+between them. Piece choice needs no history and depends little on the attention changes (11\% lost).
+The heads that matter most differ between seeds (intersection over union of the top heads 0.28 in S)
+and between skills (0.21).
+
+\textbf{Probes.} The probes show none of the hidden progress that H4 predicts (\figref{fig:probes}).
+The board probe reaches only about 0.65 accuracy on occupied squares (0.03 from the embeddings) and
+passes its halfway point after the skill does (a median of 191 steps later in S), so a linear probe
+reads only part of the board at this position, even when the model locates every piece. On the
+castling history pairs, the probe for castling rights starts at about 0.85, because even a random
+network carries information from earlier tokens into each position, and is near 1.0 by step 200, a
+median of 193 steps before the model stops castling in the denied cases. The en passant probe
+improves only after the skill does. Across seeds, the step at which a probe improves does not predict
+the emergence step (for castling, $\rho=-0.36$, $p=0.31$).
+
+\subsection{RQ5: interventions}
+
+\textbf{Oracle bias.} With $b=3$, piece location emerges at 0.55\x{} the baseline step, and at
+0.49\x{} to 0.61\x{} in every lookback group; full legal moves also emerge earlier
+(\tabref{tab:interv}). The weaker bias $b=1$ helps less (0.86\x). Skills that do not use the pattern
+are unchanged or slower. Learning the piece-history pattern therefore holds back piece location, but
+providing the pattern does not remove the plateau: the model still needs about 46 steps to learn the
+skill. H5 is partly supported.
+
+\textbf{Heads and depth.} At a fixed width, more heads means smaller heads. The baseline, with two
+heads of 128 dimensions, is the fastest or close to it for every skill (\tabref{tab:interv}). One head
+slows the history skills; with 8 or 16 heads, of 32 or 16 dimensions, they take 1.4 to 2.5 times as
+long, and with 16 heads most skills are 1.5 to 2.5 times slower (not syntax, piece choice or castling
+allowed). \citet{baherwani2026emergent} find that more heads help once each head is large enough; our
+extra heads are smaller than the baseline's. With 2 or 4 layers, castling denial, en passant and the
+check flag take 1.3 to 2.0 times as long, while 8 layers stay close to the baseline. The shallower
+models also have fewer parameters.
+
+\textbf{Pre-pretraining.} Training first on random legal games slows almost every skill at equal
+tokens, for example en passant 3.4\x{} and the check flag 2.5\x{} (\tabref{tab:interv}). It also
+teaches the model not to castle, probably because random players rarely castle: castling denial
+appears to be learned during the random-game phase, and castling allowed is delayed 26-fold. Once the human games start, accuracy
+on castling denial drops by 0.82 to 0.91 within 40 steps and becomes stable again only between steps
+800 and 1,800.
+
+\textbf{Training settings.} With 2 seeds each (1 for batch size), a peak learning rate of
+$3\times10^{-3}$ makes most skills emerge earlier (0.61\x{} to 0.86\x) and $3\times10^{-4}$ later
+(1.5\x{} to 2.9\x), while removing weight decay changes little (0.98\x{} to 1.17\x). At equal tokens,
+batches of 256 rows need fewer steps (0.59\x{} to 1.1\x) but 2.4 to 4.4 times the tokens, and batches
+of 16 rows do the reverse (1.6 to 4.5 times the steps, 0.41 to 1.13 times the tokens): neither updates
+nor games seen alone set the emergence step. Training only on games rated below 1500 delays en
+passant 2.35\x, and only on games rated 2000 or more delays castling denial 1.6\x; these smaller
+subsets are repeated 2.6 to 3.4 times.
+
+\subsection{Failure cases and limits of the learned skills}
+\textbf{Standard games.} Every skill emerges, but three end below 0.9 accuracy in every run of S, M
+and L: the mate flag (0.75 to 0.79), en passant (0.76 to 0.81) and respecting pins (0.74 to 0.78),
+which stays near 0.65 from step 100 to step 3,000 (\figref{fig:curves}). Castling denial falls back
+after emerging in all 61 runs, by a median of 0.45 below its earlier peak (at most 0.92) before it
+recovers, and en passant in 21 runs (median 0.17), so one emergence step describes these two skills
+poorly. In long games, the share of legal moves from model S falls from 0.99 at plies 1 to 40 to 0.95
+at plies 81 to 160 (\figref{fig:fail}): the model tracks the board less well as the history grows.
+Padding the history with up to 20 plies of moves out and back does not hurt (legal moves at least
+0.99, piece location at least 0.998).
+
+\textbf{Chess960.} Chess960 games start with the back-rank pieces shuffled. The models never saw such
+games, and the tokens never state the starting position, so a model cannot know where an unmoved
+piece stands (0.34 for pieces other than pawns, \tabref{tab:960}). A piece that has moved can be
+located from the history, yet accuracy falls from 1.00 to 0.91 or 0.92 (0.95 with the oracle bias).
+The share of legal moves falls to 0.80, and to 0.74 at plies 1 to 40, and the gap closes as the game
+goes on (\figref{fig:fail}). The models thus track the board partly from the moves and partly from
+patterns of standard openings.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.8\columnwidth]{fig10b_chess960.png}
+\caption{Share of legal moves at the end of training, by ply, in standard and Chess960 test games
+(mean $\pm$ sd over seeds).}
+\label{fig:fail}
+\end{figure}
+
+\begin{table}[tb]
+\centering\small
+\caption{Accuracy at the end of training on standard (std) and Chess960 (960) test games.
+$^\dagger$The history does not reveal this in Chess960. The moved and unmoved rows count pieces other
+than pawns.}
+\label{tab:960}
+\setlength{\tabcolsep}{2.2pt}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{S} & \multicolumn{2}{c}{M} & \multicolumn{2}{c}{L} & \multicolumn{2}{c}{S, $b=3$} \\
+& std & 960 & std & 960 & std & 960 & std & 960 \\
+\midrule
+\tabinput{tables/chess960.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+Small transformers trained on human games learn the rules of chess in a nearly fixed order,
+set mainly by how often each rule applies. Their timing is random only for rare rules that depend on
+history. The clearest jump, in piece location, needs the piece-history head, but the head alone does
+not produce it. Of the ten claims of \citet{baherwani2026emergent} in \tabref{tab:baherwani}, we agree
+that emergence coincides with learning a sparse attention pattern and that larger models learn
+earlier. We disagree with four: copying the attention pattern into an earlier model does not recover
+the skill, more heads did not help, skills can be lost after they emerge, and pre-pretraining on
+random games slowed learning. The other four hold only in part.
+
+\subsection{Lessons learned}
+\begin{itemize}
+\item Most emergence is predictable: one run is enough to measure when a common skill emerges, but a rare skill that emerges late, such as castling denial, needs many seeds. Data frequency was the strongest lever we found; more heads or layers sped up no skill appreciably.
+\item A jump in accuracy needs other evidence before it counts as a phase change: telling the argmax jumps of the flags from the real transition in piece location took continuous metrics, the loss on each token type and a rerun with dense checkpoints.
+\item Forward and reverse patching answer different questions. With forward patching alone we would have concluded that the piece-history head does not matter, and with reverse patching alone that it is the whole mechanism.
+\item Probes, weight norms and attention entropy gave no early warning, and without a reading at initialization the castling probe would have looked like hidden progress.
+\item Learned skills can be lost and can fail outside the training distribution, so one emergence step per skill and tests on standard games alone overstate what the model knows.
+\end{itemize}
+
+\begin{table}[tb]
+\centering\footnotesize
+\caption{Claims of \citet{baherwani2026emergent} (Pythia and synthetic tasks) tested in chess.
+$^*$Our extra heads are also smaller (32 or 16 dimensions), and Baherwani et al.\ report gains only
+above a minimum head size.}
+\label{tab:baherwani}
+\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{4.0cm}l@{}}
+\toprule
+Their claim & In chess & Verdict \\
+\midrule
+Capabilities emerge abruptly & Piece location under every metric; flag jumps are argmax artifacts & Partly \\
+Emergence time is random across seeds & Only for history skills (up to 8.3\x); 10 of 14 skills within 1.25\x & Partly \\
+Larger models emerge earlier & Every skill earlier in M and L & \textbf{Agree} \\
+Emergence coincides with an attention pattern & Piece-history head forms as piece location emerges, all 10 seeds & \textbf{Agree} \\
+Patching attention recovers the skill & $\le$1\% for piece location; reverting removes 40 to 71\% & \textbf{Disagree} \\
+An attention bias removes the plateau & Halves the time to learn piece location; a plateau remains & Partly \\
+Longer-range patterns are harder to learn & Only within piece location; across skills, frequency sets the order & Partly \\
+More heads speed up learning & 8 or 16 heads at fixed width slow history skills 1.4 to 2.5\x & \textbf{Disagree}$^*$ \\
+A skill is not lost once it emerges & Castling denial regresses in all 61 runs & \textbf{Disagree} \\
+Pre-pretraining may help (suggested) & Random legal games slow most skills 1.2 to 3.4\x & \textbf{Disagree} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Limitations.} Our models have at most 19M parameters and see 1B tokens; the conclusions may
+change at scale. Except for greedy items, the model always sees the true game, never its own moves, so our scores miss
+the errors that would pile up if it played whole games itself.
+Probes and attention scores are correlational, and patching uses one pair of checkpoints per skill
+and run. Frequency also depends on the phase of the game and the players' ratings, which upsampling
+separates only partly. Depth variants differ in parameter count.
+
+\footnotesize
+\bibliographystyle{plainnat}
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem[Baherwani et~al.(2026)]{baherwani2026emergent}
+V.~Baherwani, Z.~Chen, S.~Qiu, A.~G. Wilson, and P.~Izmailov.
+\newblock Emergent capabilities arise randomly from learning sparse attention patterns.
+\newblock arXiv:2606.25010, 2026.
+
+\bibitem[Barak et~al.(2022)]{barak2022hidden}
+B.~Barak, B.~Edelman, S.~Goel, S.~Kakade, E.~Malach, and C.~Zhang.
+\newblock Hidden progress in deep learning: {SGD} learns parities near the computational limit.
+\newblock In \emph{NeurIPS}, 2022.
+
+\bibitem[Chen et~al.(2024)]{chen2024sudden}
+A.~Chen, R.~Shwartz-Ziv, K.~Cho, M.~L. Leavitt, and N.~Saphra.
+\newblock Sudden drops in the loss: Syntax acquisition, phase transitions, and simplicity bias in {MLMs}.
+\newblock In \emph{ICLR}, 2024.
+
+\bibitem[Karvonen(2024)]{karvonen2024emergent}
+A.~Karvonen.
+\newblock Emergent world models and latent variable estimation in chess-playing language models.
+\newblock arXiv preprint, 2024.
+
+\bibitem[Li et~al.(2023)]{li2023emergent}
+K.~Li, A.~K. Hopkins, D.~Bau, F.~Vi{\'e}gas, H.~Pfister, and M.~Wattenberg.
+\newblock Emergent world representations: Exploring a sequence model trained on a synthetic task.
+\newblock In \emph{ICLR}, 2023.
+
+\bibitem[McGrath et~al.(2022)]{mcgrath2022acquisition}
+T.~McGrath et~al.
+\newblock Acquisition of chess knowledge in {AlphaZero}.
+\newblock \emph{PNAS}, 2022.
+
+\bibitem[Michaud et~al.(2023)]{michaud2023quantization}
+E.~J. Michaud, Z.~Liu, U.~Girit, and M.~Tegmark.
+\newblock The quantization model of neural scaling.
+\newblock In \emph{NeurIPS}, 2023.
+
+\bibitem[Nanda et~al.(2023a)]{nanda2023progress}
+N.~Nanda, L.~Chan, T.~Lieberum, J.~Smith, and J.~Steinhardt.
+\newblock Progress measures for grokking via mechanistic interpretability.
+\newblock In \emph{ICLR}, 2023.
+
+\bibitem[Nanda et~al.(2023b)]{nanda2023linear}
+N.~Nanda, A.~Lee, and M.~Wattenberg.
+\newblock Emergent linear representations in world models of self-supervised sequence models.
+\newblock In \emph{BlackboxNLP}, 2023.
+
+\bibitem[Olsson et~al.(2022)]{olsson2022induction}
+C.~Olsson et~al.
+\newblock In-context learning and induction heads.
+\newblock \emph{Transformer Circuits Thread}, 2022.
+
+\bibitem[Power et~al.(2022)]{power2022grokking}
+A.~Power, Y.~Burda, H.~Edwards, I.~Babuschkin, and V.~Misra.
+\newblock Grokking: Generalization beyond overfitting on small algorithmic datasets.
+\newblock arXiv preprint, 2022.
+
+\bibitem[Qwen Team(2025)]{qwen3}
+Qwen Team.
+\newblock Qwen3 technical report.
+\newblock arXiv preprint, 2025.
+
+\bibitem[Schaeffer et~al.(2023)]{schaeffer2023mirage}
+R.~Schaeffer, B.~Miranda, and S.~Koyejo.
+\newblock Are emergent abilities of large language models a mirage?
+\newblock In \emph{NeurIPS}, 2023.
+
+\bibitem[Shen et~al.(2026)]{shen2026understanding}
+J.~Shen, A.~Li, S.~Rahman, Y.~Sun, M.~Goldblum, M.~Telgarsky, and P.~Izmailov.
+\newblock Understanding reasoning from pretraining to post-training.
+\newblock arXiv:2607.16097, 2026.
+
+\bibitem[Toshniwal et~al.(2022)]{toshniwal2022chess}
+S.~Toshniwal, S.~Wiseman, K.~Livescu, and K.~Gimpel.
+\newblock Chess as a testbed for language model state tracking.
+\newblock In \emph{AAAI}, 2022.
+
+\bibitem[Wei et~al.(2022)]{wei2022emergent}
+J.~Wei et~al.
+\newblock Emergent abilities of large language models.
+\newblock \emph{TMLR}, 2022.
+\end{thebibliography}
+\normalsize
+
+\end{document}

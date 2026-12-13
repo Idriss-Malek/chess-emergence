@@ -1,0 +1,3 @@
+group,variable,spearman_rho,p_value,n_skills
+S,freq_per_ply,-0.6467065880586031,0.012438299422645445,14
+S,median_lookback,-0.10478387094298722,0.7591405835551854,11

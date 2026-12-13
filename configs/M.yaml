@@ -1,0 +1,4 @@
+# Model M (~10.6M non-embedding params): 6 layers, width 384, 4 heads.
+n_layer: 6
+d_model: 384
+n_head: 4
