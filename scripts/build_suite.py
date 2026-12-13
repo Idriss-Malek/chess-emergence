@@ -12,6 +12,7 @@ from chessem import skills  # noqa: E402
 
 
 def main():
+    """Build the skill suite and the probe set from the test split."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", default="data/lichess/test")
     ap.add_argument("--out", default="data/suite")

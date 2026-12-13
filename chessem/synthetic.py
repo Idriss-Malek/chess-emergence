@@ -21,6 +21,7 @@ from .lichess import MAX_PLIES
 
 
 def random_game(seed: int) -> np.ndarray:
+    """Tokens of a game of uniformly random legal moves, up to MAX_PLIES plies."""
     rng = np.random.default_rng(seed)
     board = chess.Board()
     out = [tk.BOS]
@@ -40,6 +41,7 @@ def _chunk(args):
 
 
 def main():
+    """Write a split of random legal games with about `--tokens` tokens, for pre-pretraining."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="data/synthetic/train")
     ap.add_argument("--tokens", type=int, default=50_000_000)

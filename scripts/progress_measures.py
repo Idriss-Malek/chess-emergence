@@ -18,6 +18,8 @@ GROUPS = {"attn": ("attn",), "mlp": ("mlp",)}
 
 
 def norms(state: dict) -> dict:
+    """L2 norm of all weight matrices together, and of the attention and MLP ones, without
+    the embeddings."""
     sq = {"total": 0.0, "attn": 0.0, "mlp": 0.0}
     for name, w in state.items():
         if w.dim() < 2 or name.startswith("embed"):  # matrices only; embeddings are tied
@@ -31,6 +33,7 @@ def norms(state: dict) -> dict:
 
 
 def main():
+    """Write weight_norms.csv for every finished run that does not have one yet."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="*")
     args = ap.parse_args()

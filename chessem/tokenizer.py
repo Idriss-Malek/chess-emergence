@@ -46,14 +46,17 @@ SLOT_RANGES = {
 
 
 def piece_token(piece_type: int) -> int:
+    """Token of a python-chess piece type."""
     return PIECE_BASE + piece_type - 1  # chess.PAWN == 1
 
 
 def square_token(square: int) -> int:
+    """Token of a square (0 = a1, 63 = h8)."""
     return SQ_BASE + square
 
 
 def flag_token(move_type: int, check_status: int) -> int:
+    """Token that encodes a move type and a check status."""
     return FLAG_BASE + 3 * move_type + check_status
 
 
@@ -63,6 +66,7 @@ def flag_parts(token: int) -> tuple[int, int]:
 
 
 def token_slot(token: int) -> str:
+    """Slot type of a token: special, piece, square or flag."""
     if token in (PAD, BOS):
         return "special"
     if token < SQ_BASE:
@@ -73,6 +77,7 @@ def token_slot(token: int) -> str:
 
 
 def move_type_of(board: chess.Board, move: chess.Move) -> int:
+    """Move type of `move` on `board`: the promotion piece, castling, en passant or normal."""
     if move.promotion:
         return PROMO_TO_MT[move.promotion]
     if board.is_castling(move):

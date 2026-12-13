@@ -26,6 +26,7 @@ SHORT, SLIDING = (chess.PAWN, chess.KNIGHT, chess.KING), (chess.BISHOP, chess.RO
 
 
 def game_events(tokens):
+    """Per-ply features of one game: lookbacks, piece kinds and the rule events that occur."""
     board = chess.Board()
     arrived = {sq: 0 for sq in chess.SquareSet(board.occupied)}  # ply the occupant arrived (0 = start)
     changed = {sq: 0 for sq in chess.SQUARES}  # ply the square's content last changed
@@ -68,6 +69,8 @@ def _job(args):
 
 
 def main():
+    """Frequency per ply and median lookback of each skill over test games; writes
+    results/skill_stats.csv."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", default="data/lichess/test")
     ap.add_argument("--n-games", type=int, default=5000)

@@ -25,6 +25,8 @@ from .skills import move_key
 
 
 class Suite:
+    """A skill suite on disk (natural queries, probe sequences, legal-move keys) and the test
+    games it was built from."""
     def __init__(self, suite_dir: str, test_prefix: str):
         d = Path(suite_dir)
         self.nat = pd.read_parquet(d / "natural.parquet")
@@ -41,6 +43,7 @@ class Suite:
         self.greedy_idx = np.flatnonzero(self.seqs["kind"].values == "greedy")
 
     def probe_seq(self, i: int) -> np.ndarray:
+        """Tokens of probe sequence `i`."""
         return self.p_tokens[self.p_offsets[i]:self.p_offsets[i + 1]]
 
 
@@ -139,6 +142,8 @@ def greedy_moves(model, contexts, device, max_tokens):
 
 
 def score_greedy(suite: Suite, moves: np.ndarray):
+    """Score the model's greedy moves: right token types (syntax), legal ignoring the check
+    flag, and legal with the flag."""
     legal, legal_flag, syntax = [], [], []
     types = ("piece", "square", "square", "flag")
     for j, i in enumerate(suite.greedy_idx):
@@ -153,6 +158,8 @@ def score_greedy(suite: Suite, moves: np.ndarray):
 
 
 def evaluate_checkpoint(model, suite: Suite, device=DEVICE, max_tokens=1 << 18):
+    """Score one model on the suite's natural queries, probe queries and greedy moves;
+    returns per-item arrays."""
     nat = suite.nat
     games = {g: suite.store.game(g) for g in np.unique(nat["game"].values)}
     res = {}
@@ -285,6 +292,8 @@ def summarize(suite: Suite, res: dict) -> list[dict]:
 
 
 def main():
+    """Evaluate the checkpoints of a run on the suite; writes eval<tag>/step_*.npz and
+    skills<tag>.csv in the run directory."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--suite", default="data/suite")

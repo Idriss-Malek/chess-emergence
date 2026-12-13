@@ -79,6 +79,7 @@ def fit_probe(x_tr, y_tr, x_te, n_out: int, n_cls: int, steps=300, lr=3e-2, wd=1
 
 
 def balanced_acc(pred: torch.Tensor, y: torch.Tensor) -> float:
+    """Mean of the per-class accuracies."""
     accs = [(pred[y == c] == c).float().mean().item() for c in torch.unique(y)]
     return float(np.mean(accs))
 
@@ -98,6 +99,9 @@ def castle_pair_set(suite: Suite):
 
 
 def probe_checkpoint(model, store, ps: dict, pairs=None, device=DEVICE) -> list[dict]:
+    """Fit linear probes at every layer (0 = embeddings) for the board, castling rights and
+    en passant, and test the castling probe on boards that differ only in history; one row
+    per (layer, target, metric)."""
     res = game_residuals(model, store, ps["game"], ps["pos"], device)
     pair_res = residuals(model, pairs[0], pairs[1], device) if pairs else None
     tr = torch.from_numpy(ps["split"] == "train").to(device)
@@ -135,6 +139,7 @@ def probe_checkpoint(model, store, ps: dict, pairs=None, device=DEVICE) -> list[
 
 
 def baselines(ps: dict) -> list[dict]:
+    """Majority-class baseline of the board probe, reported as layer -1."""
     tr, te = ps["split"] == "train", ps["split"] == "test"
     rnd = ps["subset"] == "random"
     sq_tr, sq_te = ps["squares"][tr & rnd], ps["squares"][te & rnd]
@@ -145,6 +150,8 @@ def baselines(ps: dict) -> list[dict]:
 
 
 def main():
+    """Probe the checkpoints of a run (every second one and the last by default); writes
+    probes.csv in the run directory."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--probe-set", default="data/suite/probe_set.npz")

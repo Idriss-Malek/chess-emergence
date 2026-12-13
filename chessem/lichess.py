@@ -232,6 +232,8 @@ def tokenize_shards(work_dir: Path, out_dir: Path, workers: int, test_per_mille:
 
 
 def write_split(prefix: Path, tokens, offsets, idx, meta: pd.DataFrame) -> None:
+    """Write games `idx` of a token array to <prefix>.bin, <prefix>_offsets.npy and
+    <prefix>_meta.parquet."""
     lengths = offsets[idx + 1] - offsets[idx]
     new_offsets = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
     out = np.empty(int(new_offsets[-1]), dtype=np.uint8)
@@ -258,7 +260,9 @@ class GameStore:
 
     @property
     def lengths(self) -> np.ndarray:
+        """Number of tokens in each game."""
         return np.diff(self.offsets)
 
     def game(self, i: int) -> np.ndarray:
+        """Tokens of game `i`."""
         return np.asarray(self.tokens[self.offsets[i]:self.offsets[i + 1]])

@@ -52,6 +52,8 @@ def checkpoint_steps(total: int) -> list[int]:
 
 
 def lr_at(step: int, cfg: dict) -> float:
+    """Learning rate at `step`: linear warmup, then cosine decay to `min_lr_frac` of the
+    peak."""
     if step < cfg["warmup"]:
         return cfg["lr"] * (step + 1) / cfg["warmup"]
     frac = (step - cfg["warmup"]) / max(1, cfg["steps"] - cfg["warmup"])
@@ -104,6 +106,7 @@ def slot_losses(logits, tgt, qpos):
 
 @torch.no_grad()
 def validate(model, val_batches, device, use_oracle):
+    """Mean total and per-slot losses over the validation batches."""
     model.eval()
     sums, n = {}, 0
     for tok, tgt, doc, qpos in val_batches:
@@ -119,6 +122,7 @@ def validate(model, val_batches, device, use_oracle):
 
 
 def val_batch_list(path, n_games, seq_len, batch_rows):
+    """Pack the first `n_games` games of a split, in order, into fixed validation batches."""
     store = GameStore(path)
     rows, cur, fill = [], [], 0
     for g in range(min(n_games, len(store))):
@@ -133,12 +137,15 @@ def val_batch_list(path, n_games, seq_len, batch_rows):
 
 
 def save_eval_ckpt(model, cfg, step, path):
+    """Save bf16 weights and the model config for evaluation."""
     sd = {k.replace("_orig_mod.", ""): v.detach().to(torch.bfloat16).cpu()
           for k, v in model.state_dict().items()}
     torch.save({"model": sd, "model_config": cfg["model_config"], "step": step}, path)
 
 
 def main():
+    """Train one run from a config file and `--key value` overrides. Resumes from last.pt and
+    writes checkpoints, metrics.jsonl, val.jsonl and DONE to the run directory."""
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--config", required=True)
     ap.add_argument("--name", required=True)

@@ -30,6 +30,8 @@ matplotlib.use("Agg")
 
 
 def pick_head(run: str):
+    """Head with the highest piece-history score at the last checkpoint, as (layer, head,
+    score)."""
     tax = pd.read_csv(f"runs/{run}/heads_taxonomy.csv")
     t = tax[(tax["pattern"] == "piece_hist") & (tax["step"] == tax["step"].max())]
     r = t.loc[t["value"].idxmax()]
@@ -37,6 +39,7 @@ def pick_head(run: str):
 
 
 def attention(path, tokens, layer, head, orc):
+    """Attention map of one head on one game, computed on the CPU."""
     model = load_model(path, device="cpu")
     tok = torch.from_numpy(tokens[None].astype(np.int64))
     doc = torch.zeros_like(tok)
@@ -46,6 +49,8 @@ def attention(path, tokens, layer, head, orc):
 
 
 def main():
+    """Plot one head's attention before and after piece location emerges; writes
+    results/figures/fig7_attention_<run><suffix>.png."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--pre", type=int)

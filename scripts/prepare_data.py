@@ -12,6 +12,8 @@ from chessem import lichess  # noqa: E402
 
 
 def main():
+    """Download and filter one month of Lichess games, then tokenize them into training,
+    validation and test splits."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--month", default="2022-01")
     ap.add_argument("--source", default=None, help="local .pgn.zst (default: stream from Lichess)")

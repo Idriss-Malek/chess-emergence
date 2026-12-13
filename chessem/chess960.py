@@ -28,12 +28,15 @@ MIN_PLIES_960 = 20
 
 
 def no_castling_fen(fen: str) -> str:
+    """Return `fen` with its castling rights removed."""
     parts = fen.split()
     parts[2] = "-"
     return " ".join(parts)
 
 
 def parse_960(fen: str, movetext: str):
+    """Tokenize a Chess960 game from its start FEN. Stops at the first move that does not
+    parse (castling, since the rights are removed) or after MAX_PLIES."""
     board = chess.Board(no_castling_fen(fen), chess960=True)
     tokens = [tk.BOS]
     for san in _clean_movetext(movetext).split()[:MAX_PLIES]:
@@ -47,6 +50,7 @@ def parse_960(fen: str, movetext: str):
 
 
 def main():
+    """Filter Chess960 games from a Lichess dump into a test split and build its skill suite."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="data/raw/chess960_2022-01.part.pgn.zst")
     ap.add_argument("--n-games", type=int, default=4000)

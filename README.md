@@ -73,7 +73,7 @@ take the install line from https://pytorch.org instead. Downloading the data als
 ## Running the notebook
 
 Start Jupyter from the repository root and run the cells in order. On Google Colab, pick a
-GPU runtime; the first cell clones this branch and installs what is missing.
+GPU runtime; the first cell clones this repository and installs what is missing.
 
 The notebook has three parts:
 
@@ -97,7 +97,7 @@ the report's. To play with a model from the report, set
 
 ## Reproducing the report from the command line
 
-This needs a GPU with a lot of memory. The report's runs used H100 and A100 80 GB GPUs.
+This needs a GPU with a lot of memory. Training the 61 runs took about 50 GPU-hours.
 
 Data: about 3.7M games from the first 6 GB of the January 2022 Lichess dump, the skill
 suite, random games for pre-pretraining, rule counts for upsampling, and Chess960 games.
@@ -212,5 +212,5 @@ that (115 in all).
 
 Uses PyTorch, python-chess and Lichess open data (CC0).
 
-An LLM was used to help with coding, organizing the repository, and creating the plots
-and the LaTeX tables.
+An LLM coding assistant helped write the code, run the experiments, make the figures and
+tables, organize the repository and edit the text.

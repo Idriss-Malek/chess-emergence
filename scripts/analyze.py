@@ -54,6 +54,7 @@ FLOORS = {"check_flag": 0.5, "mate_flag": 0.5, "promotion": 0.5, "ep_history": 0
 
 
 def style():
+    """Matplotlib settings shared by all figures."""
     plt.rcParams.update({
         "figure.dpi": 150, "savefig.dpi": 200, "savefig.bbox": "tight", "font.size": 8,
         "axes.edgecolor": "#8c8c8c", "axes.labelcolor": TEXT, "axes.titlesize": 8.5,
@@ -64,6 +65,7 @@ def style():
 
 
 def run_group(name: str) -> str | None:
+    """Experiment group of a run name, or None for runs outside the analysis."""
     if m := re.fullmatch(r"([SML])_s\d+", name):
         return m.group(1)
     if re.fullmatch(r"S_i\d+_d\d+", name):
@@ -88,11 +90,13 @@ def run_group(name: str) -> str | None:
 
 
 def seed_of(name: str) -> int | None:
+    """Seed number at the end of a run name, or None."""
     m = re.search(r"_s(\d+)$", name)
     return int(m.group(1)) if m else None
 
 
 def load_all():
+    """Read skills.csv and val.jsonl of every analysed run."""
     skills, vals = [], []
     for d in sorted(RUNS.iterdir()):
         if not d.is_dir() or run_group(d.name) is None:
@@ -109,11 +113,13 @@ def load_all():
 
 
 def acc_curves(curves, metric="acc"):
+    """One metric of the skill curves, with one value per (run, skill, step)."""
     c = curves[curves["metric"] == metric]
     return c.drop_duplicates(["run", "skill", "step"], keep="last").sort_values(["run", "skill", "step"])
 
 
 def logx(ax):
+    """Symmetric log x-axis for training steps, linear below step 10."""
     ax.set_xscale("symlog", linthresh=10, linscale=0.4)
     ax.set_xlim(0, None)
 
@@ -241,6 +247,7 @@ def fig_metrics(curves, val, run, fname="fig6_metric_artifact.png", dense="S_den
 
 
 def positive_values(t, col):
+    """Finite positive values of column `col`."""
     v = t[col].values.astype(float)
     return v[np.isfinite(v) & (v > 0)]
 
@@ -499,6 +506,8 @@ def seed_decomposition(table):
 
 
 def fig_seed_decomp(dec, fname="fig_seed_decomp.png"):
+    """Bar chart of the max/min emergence step of each skill, for the initialization and
+    data-order seed sets."""
     if dec.empty:
         return
     sets = [s for s in SEED_SETS if s in set(dec["set"])]
@@ -536,6 +545,7 @@ def arch_table(table):
 
 
 def fig_arch(arch, fname="fig_arch.png"):
+    """Emergence step and final accuracy against the number of heads and of layers."""
     if arch.empty or arch["axis"].nunique() < 1:
         return
     fig, axes = plt.subplots(2, 2, figsize=(6.4, 4.2), sharex="col")
@@ -766,6 +776,7 @@ def fig_prepretrain(acc, fname="fig9b_prepretrain.png"):
 
 
 def load_extra(name):
+    """Concatenate one per-run CSV file over the analysed runs."""
     frames = [pd.read_csv(d / name) for d in sorted(RUNS.iterdir())
               if d.is_dir() and run_group(d.name) and (d / name).exists()]
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
@@ -797,6 +808,7 @@ def intervention_table(table):
 
 
 def main():
+    """Compute the result tables in results/ and the figures in results/figures/ from runs/."""
     style()
     FIG.mkdir(parents=True, exist_ok=True)
     curves, val = load_all()

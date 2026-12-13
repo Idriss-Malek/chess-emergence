@@ -36,6 +36,7 @@ def autocast(device=DEVICE):
 
 @dataclass
 class ModelConfig:
+    """Model hyperparameters, saved in every checkpoint."""
     n_layer: int = 6
     d_model: int = 256
     n_head: int = 2
@@ -48,23 +49,28 @@ class ModelConfig:
 
     @property
     def d_head(self) -> int:
+        """Width of one attention head."""
         return self.d_model // self.n_head
 
     def to_dict(self) -> dict:
+        """The fields as a plain dict, as stored in checkpoints."""
         return asdict(self)
 
 
 class RMSNorm(nn.Module):
+    """RMS normalization with a learned scale."""
     def __init__(self, dim: int, eps: float = 1e-6):
         super().__init__()
         self.eps = eps
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x):
+        """Normalize over the last dimension."""
         return F.rms_norm(x, (x.shape[-1],), self.weight, self.eps)
 
 
 def rope_tables(d_head: int, max_len: int, base: float):
+    """Cosine and sine tables of the rotary embeddings, each of shape (max_len, d_head / 2)."""
     inv = 1.0 / (base ** (torch.arange(0, d_head, 2).float() / d_head))
     ang = torch.outer(torch.arange(max_len).float(), inv)
     return ang.cos(), ang.sin()
@@ -78,6 +84,8 @@ def apply_rope(x, cos, sin):
 
 
 class Attention(nn.Module):
+    """Multi-head self-attention with QK-norm and rotary embeddings; the caller supplies the
+    mask."""
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
@@ -114,6 +122,7 @@ class Attention(nn.Module):
 
 
 class MLP(nn.Module):
+    """SwiGLU feed-forward layer; the hidden width is rounded to a multiple of 16."""
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         hidden = int(round(cfg.mlp_ratio * cfg.d_model / 16)) * 16
@@ -121,11 +130,13 @@ class MLP(nn.Module):
         self.down = nn.Linear(hidden, cfg.d_model, bias=False)
 
     def forward(self, x):
+        """Return down(silu(gate) * up)."""
         g, u = self.gate_up(x).chunk(2, dim=-1)
         return self.down(F.silu(g) * u)
 
 
 class Block(nn.Module):
+    """Pre-norm transformer block: attention, then the MLP, each with a residual connection."""
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.ln1 = RMSNorm(cfg.d_model)
@@ -134,6 +145,7 @@ class Block(nn.Module):
         self.mlp = MLP(cfg)
 
     def forward(self, x, cos, sin, mask, explicit=False, override=None):
+        """Return the block output and the attention map (None unless `explicit`)."""
         a, attn = self.attn(self.ln1(x), cos, sin, mask, explicit, override)
         x = x + a
         x = x + self.mlp(self.ln2(x))
@@ -141,6 +153,7 @@ class Block(nn.Module):
 
 
 class ChessGPT(nn.Module):
+    """Decoder-only transformer over move tokens, trained to predict the next token."""
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
@@ -161,6 +174,7 @@ class ChessGPT(nn.Module):
             nn.init.normal_(m.weight, std=0.02)
 
     def n_params(self, non_embedding: bool = True) -> int:
+        """Number of parameters, without the embedding table by default."""
         n = sum(p.numel() for p in self.parameters())
         return n - self.embed.weight.numel() if non_embedding else n
 
@@ -212,6 +226,7 @@ class ChessGPT(nn.Module):
 
 
 def load_model(path, device=DEVICE, dtype=torch.float32) -> ChessGPT:
+    """Load a training checkpoint into a ChessGPT in eval mode on `device`."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
     cfg = ModelConfig(**ck["model_config"])
     model = ChessGPT(cfg)

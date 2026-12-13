@@ -28,6 +28,8 @@ KING_HOME = {chess.WHITE: chess.E1, chess.BLACK: chess.E8}
 
 
 def castle_denied(board: chess.Board) -> bool:
+    """True if the side to move has king and rook on their home squares with nothing between
+    them, but has lost that castling right."""
     c = board.turn
     if board.piece_at(KING_HOME[c]) != chess.Piece(chess.KING, c):
         return False
@@ -53,6 +55,8 @@ def _flags(args):
 
 
 def main():
+    """Count castling-denied positions and positions with a legal en passant capture in every
+    game of a split, and add the counts to its metadata."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="data/lichess/train")
     ap.add_argument("--workers", type=int, default=16)

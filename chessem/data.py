@@ -37,6 +37,9 @@ class Packer:
         return self.open.pop(k)[1:]
 
     def rows(self):
+        """Yield packed rows as lists of game ids. Each game goes to the open row with the
+        least room that still fits it; when none fits and `n_open` rows are open, the
+        fullest row is emitted. Rows still open at the end are dropped."""
         lengths = self.store.lengths
         for g in self.order:
             L = min(int(lengths[g]), self.seq_len)

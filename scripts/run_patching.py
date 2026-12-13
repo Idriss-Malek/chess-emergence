@@ -26,6 +26,8 @@ FLOORS = {"check_flag": 0.5, "mate_flag": 0.5, "promotion": 0.5}
 
 
 def pre_post(curve: pd.DataFrame, lo=0.2, hi=0.8, floor=0.0):
+    """Pre- and post-emergence steps of a skill curve: the last step at or below `lo` of the
+    gain before the first step at or above `hi`. None if the gain is below 0.05."""
     steps, y = curve["step"].values, curve["value"].values
     y0, yF = max(y[0], floor), y[-3:].mean()
     if yF - y0 < 0.05:
@@ -41,6 +43,8 @@ def pre_post(curve: pd.DataFrame, lo=0.2, hi=0.8, floor=0.0):
 
 
 def main():
+    """Patch attention heads between the pre- and post-emergence checkpoints of each run and
+    skill; writes the results and the top heads to results/."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="+", required=True)
     ap.add_argument("--skills", nargs="+", default=["piece_location", "destination", "check_flag", "piece_choice", "promotion"])

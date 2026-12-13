@@ -18,6 +18,8 @@ from scipy.optimize import curve_fit
 
 
 def load_curves(skills_csv_paths, metric="acc") -> pd.DataFrame:
+    """Concatenate skills.csv files and keep one metric, with one value per (run, skill,
+    step)."""
     frames = [pd.read_csv(p) for p in skills_csv_paths]
     df = pd.concat(frames, ignore_index=True)
     df = df[df["metric"] == metric]
@@ -115,6 +117,7 @@ def emergence_table(curves: pd.DataFrame, frac=0.5, min_gain=0.05, floors=None) 
 
 
 def bootstrap_ci(x, stat=np.median, n=2000, seed=0):
+    """95% percentile bootstrap interval of `stat` over the non-NaN values of `x`."""
     x = np.asarray(x, float)
     x = x[~np.isnan(x)]
     if len(x) == 0:

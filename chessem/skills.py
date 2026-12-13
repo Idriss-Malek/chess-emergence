@@ -42,6 +42,7 @@ COMMON_KEEP = 0.15  # share of plies whose common (non-rare) queries are kept
 
 
 def lookback_bin(lb: int) -> str:
+    """Name of the lookback bin of `lb`; -1 means the piece has not moved since the start."""
     for lo, hi, name in LOOKBACK_BINS:
         if lo <= lb <= hi:
             return name
@@ -49,6 +50,7 @@ def lookback_bin(lb: int) -> str:
 
 
 def ply_bucket(ply: int) -> str:
+    """Name of the game-phase bucket of `ply`."""
     for lo, hi, name in PLY_BUCKETS:
         if lo <= ply <= hi:
             return name
@@ -56,16 +58,19 @@ def ply_bucket(ply: int) -> str:
 
 
 def token_mask(tokens) -> np.ndarray:
+    """Boolean vocabulary mask that is true at `tokens`."""
     m = np.zeros(V, dtype=bool)
     m[list(tokens)] = True
     return m
 
 
 def squares_mask(squares) -> np.ndarray:
+    """Vocabulary mask of the square tokens of `squares`."""
     return token_mask(tk.SQ_BASE + s for s in squares)
 
 
 def slot_type_mask(slot: str) -> np.ndarray:
+    """Vocabulary mask of every token of one slot (piece, from, to or flag)."""
     lo, hi = tk.SLOT_RANGES[slot]
     return token_mask(range(lo, hi))
 
@@ -80,6 +85,8 @@ NONPROMO_FLAGS = token_mask(t for t in FLAG_TOKENS if tk.flag_parts(t)[0] not in
 
 
 def move_key(tokens, with_check: bool = True) -> int:
+    """Pack a 4-token move into one int; without `with_check` the flag keeps only the move
+    type."""
     p, f, t, fl = (int(x) for x in tokens)
     mt, cs = tk.flag_parts(fl)
     last = fl if with_check else mt
@@ -87,6 +94,7 @@ def move_key(tokens, with_check: bool = True) -> int:
 
 
 def legal_keys(board: chess.Board) -> tuple[list[int], list[int]]:
+    """Keys of every legal move, with and without the check status."""
     full, loose = [], []
     for mv in board.legal_moves:
         toks = tk.encode_move(board, mv)
@@ -96,6 +104,7 @@ def legal_keys(board: chess.Board) -> tuple[list[int], list[int]]:
 
 
 def pinned_squares(board: chess.Board) -> list[int]:
+    """Squares of the pieces of the side to move that are pinned to their king."""
     color = board.turn
     king = board.king(color)
     return [sq for sq in chess.SquareSet(board.occupied_co[color])
@@ -149,6 +158,7 @@ def find_insertion(board: chess.Board, first_kinds, rng, tries: int = 40):
 
 
 def encode_moves(board: chess.Board, moves) -> tuple[list[int], chess.Board]:
+    """Tokens of `moves` played from `board`, and the board after them."""
     b = board.copy(stack=False)
     out = []
     for mv in moves:
@@ -358,6 +368,8 @@ def _sample(df: pd.DataFrame, n: int, rng, strata: str | None = None) -> pd.Data
 
 def build_suite(test_prefix: str, out_dir: str, n_games: int, seed: int = 0, workers: int = 16,
                 caps: dict | None = None):
+    """Build the skill suite from the first `n_games` test games: sample natural queries per
+    skill, build probe sequences, write both to `out_dir`, and return a summary."""
     store = GameStore(test_prefix)
     n_games = min(n_games, len(store))
     fens = store.meta["fen"].values if store.meta is not None and "fen" in store.meta else [None] * n_games
@@ -437,6 +449,8 @@ def build_suite(test_prefix: str, out_dir: str, n_games: int, seed: int = 0, wor
 
 
 def save_probe_sequences(seqs, out: Path):
+    """Write probe sequences, their queries and masks, and their legal-move keys as flat
+    arrays with offsets."""
     lengths = np.array([len(p["tokens"]) for p in seqs], dtype=np.int64)
     np.save(out / "probe_tokens.npy", np.concatenate([p["tokens"] for p in seqs]).astype(np.uint8))
     np.save(out / "probe_offsets.npy", np.concatenate([[0], np.cumsum(lengths)]))

@@ -66,6 +66,8 @@ def _pattern_masks(tok: torch.Tensor, doc: torch.Tensor):
 
 @torch.no_grad()
 def taxonomy(model, store: GameStore, games, device=DEVICE, max_tokens=1 << 15) -> pd.DataFrame:
+    """Mean attention each head puts on each pattern's target tokens, and its attention
+    entropy, over `games`; one row per (layer, head, pattern)."""
     sums, counts = {}, {}
     lengths = store.lengths[games]
     for group in _batches(lengths, max_tokens):
@@ -204,6 +206,8 @@ def patch_heads(pre, post, store, sub, masks, device=DEVICE, ks=(1, 2, 4, 8, 16)
 
 
 def main():
+    """Score attention patterns over a run's checkpoints (taxonomy) or patch heads between
+    two of its checkpoints (patch)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["taxonomy", "patch"])
     ap.add_argument("--run", required=True)
